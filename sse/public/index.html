@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SSE 경매 데모</title>
+  <style>
+    :root {
+      --bg-1: #070b17;
+      --bg-2: #0e1732;
+      --panel: rgba(14, 20, 39, 0.74);
+      --panel-strong: rgba(18, 27, 50, 0.96);
+      --line: rgba(255, 255, 255, 0.10);
+      --line-strong: rgba(255, 255, 255, 0.16);
+      --text: #eff4ff;
+      --muted: #98a5c3;
+      --brand: #6bf2d4;
+      --brand-2: #8ea8ff;
+      --accent: #ff946f;
+      --danger: #ff6b87;
+      --shadow: 0 28px 90px rgba(0, 0, 0, 0.42);
+      --radius: 28px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+
+    body {
+      color: var(--text);
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background:
+        radial-gradient(circle at 18% 10%, rgba(107, 242, 212, 0.16), transparent 28%),
+        radial-gradient(circle at 82% 16%, rgba(142, 168, 255, 0.18), transparent 26%),
+        radial-gradient(circle at 76% 78%, rgba(255, 148, 111, 0.14), transparent 28%),
+        linear-gradient(180deg, var(--bg-1), var(--bg-2));
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.74), transparent 92%);
+      pointer-events: none;
+    }
+
+    .wrap {
+      width: min(1280px, calc(100% - 24px));
+      margin: 0 auto;
+      padding: 22px 0 40px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: grid;
+      gap: 8px;
+    }
+
+    .badge {
+      width: fit-content;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(107, 242, 212, 0.24);
+      background: rgba(107, 242, 212, 0.08);
+      color: var(--brand);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .title {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 48px);
+      line-height: 1;
+      letter-spacing: -0.05em;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 15px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--brand);
+      box-shadow: 0 0 0 6px rgba(107, 242, 212, 0.13);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+    }
+
+    .stage {
+      padding: 22px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stage::after {
+      content: "";
+      position: absolute;
+      inset: auto -90px -100px auto;
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(107, 242, 212, 0.12), transparent 64%);
+      pointer-events: none;
+    }
+
+    .stage-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 18px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .stage-header h2 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .pill.live {
+      color: #a5ffe5;
+      border-color: rgba(107, 242, 212, 0.24);
+      background: rgba(107, 242, 212, 0.08);
+    }
+
+    .pill.ended {
+      color: #ffd4df;
+      border-color: rgba(255, 107, 135, 0.24);
+      background: rgba(255, 107, 135, 0.08);
+    }
+
+    .item {
+      display: grid;
+      gap: 10px;
+      padding: 22px;
+      border-radius: 24px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.03)),
+        radial-gradient(circle at 20% 0%, rgba(142, 168, 255, 0.12), transparent 38%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 16px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .item h3 {
+      margin: 0;
+      font-size: clamp(26px, 3vw, 40px);
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .meta {
+      padding: 16px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .meta span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .meta strong {
+      font-size: 20px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    .timer-card {
+      display: grid;
+      place-items: center;
+      min-height: 180px;
+      border-radius: 26px;
+      background:
+        radial-gradient(circle at center, rgba(107, 242, 212, 0.12), transparent 55%),
+        linear-gradient(180deg, rgba(14, 22, 45, 0.98), rgba(7, 11, 23, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: center;
+      margin-bottom: 14px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .timer-card strong {
+      display: block;
+      font-size: clamp(48px, 7vw, 84px);
+      line-height: 1;
+      color: var(--brand);
+      text-shadow: 0 0 30px rgba(107, 242, 212, 0.22);
+      letter-spacing: -0.06em;
+    }
+
+    .timer-card span {
+      display: block;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 14px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .progress {
+      height: 12px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
+      margin-bottom: 16px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent), var(--brand-2), var(--brand));
+      transition: width 0.25s ease;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+      position: relative;
+      z-index: 1;
+    }
+
+    .controls,
+    .feed {
+      background: var(--panel-strong);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .controls {
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+    }
+
+    .field label {
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    .field input,
+    .field button {
+      font: inherit;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 15px 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: rgba(107, 242, 212, 0.55);
+      box-shadow: 0 0 0 4px rgba(107, 242, 212, 0.12);
+    }
+
+    .button-row {
+      display: grid;
+      grid-template-columns: 1.3fr 0.9fr;
+      gap: 10px;
+    }
+
+    .button-row.single {
+      grid-template-columns: 1fr;
+    }
+
+    .button-row button {
+      cursor: pointer;
+      border: none;
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-weight: 900;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+    }
+
+    .button-row button:hover {
+      transform: translateY(-1px);
+    }
+
+    .primary {
+      color: #08101d;
+      background: linear-gradient(90deg, var(--brand), #a3f6df);
+      box-shadow: 0 14px 34px rgba(107, 242, 212, 0.22);
+    }
+
+    .secondary {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    }
+
+    .button-row button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .feed {
+      padding: 18px;
+    }
+
+    .feed-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .feed-head h3 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .feed-head span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .feed-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .feed-list li {
+      padding: 13px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: #dbe4fb;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .feed-list strong {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 3px;
+      color: var(--text);
+    }
+
+    .feed-list small {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(6, 9, 18, 0.72);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      border-radius: 24px;
+      z-index: 3;
+    }
+
+    .overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .overlay-card {
+      width: min(320px, calc(100% - 32px));
+      padding: 24px 20px;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 107, 135, 0.46);
+      background: linear-gradient(180deg, rgba(25, 15, 29, 0.96), rgba(11, 14, 26, 0.98));
+      text-align: center;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+    }
+
+    .overlay-card strong {
+      display: block;
+      color: var(--danger);
+      font-size: 22px;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .overlay-card p {
+      margin: 0;
+      color: #ffe9ef;
+      line-height: 1.7;
+    }
+
+    @media (max-width: 980px) {
+      .topbar,
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .topbar {
+        display: grid;
+      }
+
+      .status-chip {
+        width: fit-content;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .wrap {
+        width: min(100% - 16px, 1280px);
+        padding-top: 14px;
+      }
+
+      .stage,
+      .controls,
+      .feed {
+        padding: 16px;
+      }
+
+      .meta-grid,
+      .button-row {
+        grid-template-columns: 1fr;
+      }
+
+      .status-row {
+        flex-direction: column;
+        align-items: start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <div class="badge">SSE Server-Sent Events</div>
+        <h1 class="title">경매 실시간 스트림</h1>
+      </div>
+      <div class="status-chip" id="connectionChip">
+        <span class="status-dot"></span>
+        <span id="connectionText">연결 대기 중</span>
+      </div>
+    </div>
+
+    <section class="grid">
+      <article class="panel stage">
+        <div class="stage-header">
+          <div>
+            <h2>실시간 경매</h2>
+          </div>
+          <div class="pill live" id="livePill">LIVE</div>
+        </div>
+
+        <div class="item">
+          <h3 id="itemTitle">-</h3>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta">
+            <span>시작가</span>
+            <strong id="startingPrice">-</strong>
+          </div>
+          <div class="meta">
+            <span>현재 최고가</span>
+            <strong id="currentBid">-</strong>
+          </div>
+          <div class="meta">
+            <span>최고 입찰자</span>
+            <strong id="highestBidder">없음</strong>
+          </div>
+        </div>
+
+        <div class="timer-card">
+          <div>
+            <strong id="remainingSeconds">--</strong>
+            <span>남은 시간</span>
+          </div>
+        </div>
+
+        <div class="progress">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <div class="status-row">
+          <span id="statusText">상태를 불러오는 중입니다.</span>
+          <span id="lastUpdate">-</span>
+        </div>
+
+        <div class="overlay" id="endedOverlay">
+          <div class="overlay-card">
+            <strong>경매 종료</strong>
+            <p id="endedMessage">-</p>
+          </div>
+        </div>
+      </article>
+
+      <aside>
+        <section class="controls">
+          <div class="field">
+            <label for="itemName">경매 물품 이름</label>
+            <input type="text" id="itemName" value="빈티지 크로노그래프 시계" autocomplete="off" />
+          </div>
+          <div class="button-row single">
+            <button class="secondary" id="itemButton">물품명 변경</button>
+          </div>
+          <div class="field">
+            <label for="username">입찰자 이름</label>
+            <input type="text" id="username" value="tommy" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="amount">입찰 금액</label>
+            <input type="number" id="amount" min="0" step="1000" value="110000" />
+          </div>
+          <div class="button-row">
+            <button class="primary" id="bidButton">입찰하기</button>
+            <button class="secondary" id="restartButton">재시작</button>
+          </div>
+        </section>
+
+        <section class="feed">
+          <div class="feed-head">
+            <h3>실시간 로그</h3>
+            <span>SSE 수신 내역</span>
+          </div>
+          <ul class="feed-list" id="eventFeed"></ul>
+        </section>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    const AUCTION_DURATION = 30;
+
+    const itemTitle = document.getElementById('itemTitle');
+    const itemNameInput = document.getElementById('itemName');
+    const startingPrice = document.getElementById('startingPrice');
+    const currentBid = document.getElementById('currentBid');
+    const highestBidder = document.getElementById('highestBidder');
+    const remainingSeconds = document.getElementById('remainingSeconds');
+    const statusText = document.getElementById('statusText');
+    const lastUpdate = document.getElementById('lastUpdate');
+    const progressBar = document.getElementById('progressBar');
+    const livePill = document.getElementById('livePill');
+    const connectionChip = document.getElementById('connectionChip');
+    const connectionText = document.getElementById('connectionText');
+    const endedOverlay = document.getElementById('endedOverlay');
+    const endedMessage = document.getElementById('endedMessage');
+    const eventFeed = document.getElementById('eventFeed');
+    const usernameInput = document.getElementById('username');
+    const amountInput = document.getElementById('amount');
+    const itemButton = document.getElementById('itemButton');
+    const bidButton = document.getElementById('bidButton');
+    const restartButton = document.getElementById('restartButton');
+
+    const currency = new Intl.NumberFormat('ko-KR');
+
+    function formatMoney(value) {
+      return `${currency.format(value)}원`;
+    }
+
+    function formatTime(isoString) {
+      return new Date(isoString).toLocaleTimeString('ko-KR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    }
+
+    function addLog(title, message, timestamp) {
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <strong>${title}</strong>
+        <div>${message}</div>
+        <small>${timestamp}</small>
+      `;
+      eventFeed.prepend(li);
+
+      while (eventFeed.children.length > 6) {
+        eventFeed.removeChild(eventFeed.lastElementChild);
+      }
+    }
+
+    function renderState(state) {
+      itemTitle.textContent = state.item.title;
+
+      if (document.activeElement !== itemNameInput) {
+        itemNameInput.value = state.item.title;
+      }
+
+      startingPrice.textContent = state.formattedStartingPrice;
+      currentBid.textContent = state.formattedCurrentBid;
+      highestBidder.textContent = state.highestBidder || '없음';
+      remainingSeconds.textContent = state.remainingSeconds;
+      lastUpdate.textContent = `마지막 갱신 ${formatTime(state.lastUpdate)}`;
+      statusText.textContent = state.status === 'live'
+        ? '입찰 가능한 상태입니다.'
+        : '경매가 종료되었습니다.';
+
+      const progress = Math.max(0, Math.min(1, state.remainingSeconds / AUCTION_DURATION));
+      progressBar.style.width = `${progress * 100}%`;
+
+      livePill.textContent = state.status === 'live' ? 'LIVE' : 'ENDED';
+      livePill.className = `pill ${state.status === 'live' ? 'live' : 'ended'}`;
+
+      endedOverlay.classList.toggle('show', state.status !== 'live');
+      if (state.status !== 'live') {
+        endedMessage.textContent = state.highestBidder
+          ? `${state.highestBidder}님이 ${state.formattedCurrentBid}에 낙찰되었습니다.`
+          : '낙찰자가 없습니다.';
+      }
+
+      amountInput.value = String(Number(state.currentBid) + 1000);
+      bidButton.disabled = state.status !== 'live';
+    }
+
+    async function requestJson(url, body) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body || {}),
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || '요청 처리에 실패했습니다.');
+      }
+      return result;
+    }
+
+    itemButton.addEventListener('click', async () => {
+      try {
+        const title = itemNameInput.value.trim();
+        if (!title) {
+          throw new Error('물품명을 입력하세요.');
+        }
+
+        const result = await requestJson('/item', { title });
+        addLog('물품명 변경', title, new Date().toLocaleTimeString('ko-KR'));
+        renderState(result.state);
+      } catch (error) {
+        addLog('변경 실패', error.message, new Date().toLocaleTimeString('ko-KR'));
+      }
+    });
+
+    bidButton.addEventListener('click', async () => {
+      try {
+        const name = usernameInput.value.trim();
+        const amount = Number(amountInput.value);
+
+        if (!name) {
+          throw new Error('입찰자 이름을 입력하세요.');
+        }
+
+        if (!Number.isFinite(amount)) {
+          throw new Error('입찰 금액을 확인하세요.');
+        }
+
+        const result = await requestJson('/bid', { name, amount });
+        addLog('입찰 완료', `${name} - ${formatMoney(amount)}`, new Date().toLocaleTimeString('ko-KR'));
+        renderState(result.state);
+      } catch (error) {
+        addLog('입찰 실패', error.message, new Date().toLocaleTimeString('ko-KR'));
+      }
+    });
+
+    restartButton.addEventListener('click', async () => {
+      try {
+        const result = await requestJson('/restart');
+        addLog('재시작', '경매를 30초로 초기화했습니다.', new Date().toLocaleTimeString('ko-KR'));
+        renderState(result.state);
+      } catch (error) {
+        addLog('재시작 실패', error.message, new Date().toLocaleTimeString('ko-KR'));
+      }
+    });
+
+    amountInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        bidButton.click();
+      }
+    });
+
+    const eventSource = new EventSource('/events');
+
+    eventSource.onopen = () => {
+      connectionChip.style.borderColor = 'rgba(107, 242, 212, 0.24)';
+      connectionText.textContent = '연결됨';
+      addLog('연결', 'SSE 스트림에 연결되었습니다.', new Date().toLocaleTimeString('ko-KR'));
+    };
+
+    eventSource.addEventListener('state', (event) => {
+      renderState(JSON.parse(event.data));
+    });
+
+    eventSource.addEventListener('notice', (event) => {
+      const data = JSON.parse(event.data);
+      addLog('알림', data.message, formatTime(data.timestamp));
+    });
+
+    eventSource.addEventListener('auction-ended', (event) => {
+      const data = JSON.parse(event.data);
+      renderState(data);
+      addLog('종료', data.highestBidder ? `${data.highestBidder}님 낙찰` : '낙찰자 없음', formatTime(data.lastUpdate));
+    });
+
+    eventSource.onerror = () => {
+      connectionText.textContent = '재연결 중';
+      connectionChip.style.borderColor = 'rgba(255, 107, 135, 0.24)';
+    };
+
+    fetch('/api/state')
+      .then((response) => response.json())
+      .then((state) => renderState(state))
+      .catch(() => {
+        addLog('오류', '초기 상태를 불러오지 못했습니다.', new Date().toLocaleTimeString('ko-KR'));
+      });
+  </script>
+</body>
+</html>
